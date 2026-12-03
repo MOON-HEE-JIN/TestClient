@@ -88,6 +88,17 @@ int wmain(int argc, wchar_t* argv[])
 
     unsigned int winApiThreadId = 0;
 
+    CClient client;
+
+    if (!client.Login("test_account", "test_password"))
+    {
+        std::fprintf(stderr, "Failed to login to the login server.\n");
+        exit(1);
+    }
+    std::fprintf(stderr, "LoginServer unique ID = %lld\n", client.GetUniqueID());
+
+    g_SelectNet.StartServer(&g_SelectNet, &client);
+
     HANDLE hWinApiThread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, CWinAPIThread, nullptr, 0, &winApiThreadId));
     
     CWinThread* pMfcThread = autoAoiTest ? nullptr : StartMFCThread();
@@ -102,15 +113,6 @@ int wmain(int argc, wchar_t* argv[])
 
         return 1;
     }
-
-	CClient client;
-
-	if (!client.Login("test_account", "test_password"))
-	{
-		std::fprintf(stderr, "Failed to login to the game server.\n");
-        exit(1);
-	}
-
 
     CAoiTestRecorder::Get().SetLocalPosition(client.GetPos());
     if (autoAoiTest)
@@ -127,8 +129,7 @@ int wmain(int argc, wchar_t* argv[])
 		std::fprintf(stderr, "Failed to connect to the chat server. Error code: %d\n", ret);
 		//exit(1);
 	}
-	g_SelectNet.StartServer(&g_SelectNet, &client);
-
+	
     g_hStopEvent = CreateEvent(NULL, TRUE, FALSE, NULL);
 	HANDLE hLogicThread = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, 0, LogicThread, nullptr, 0, nullptr));
 
