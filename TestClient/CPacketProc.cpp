@@ -58,7 +58,7 @@ int CPacketProc::DO_GAME_CHANGEZONE(CClient* pTarget, CPacket& pReqPacket)
 	return 0;
 }
 
-int CPacketProc::DO_GAME_CONNECTINFO(CClient* pTarget, CPacket& pReqPacket)
+int CPacketProc::DO_LOGIN_CONNECTINFO(CClient* pTarget, CPacket& pReqPacket)
 {
 	st_STC_ConnectInfo res;
 	pReqPacket >> res;
@@ -66,6 +66,8 @@ int CPacketProc::DO_GAME_CONNECTINFO(CClient* pTarget, CPacket& pReqPacket)
 	printf("나의 ID : %d\n", res.info.ID);
 
 	pTarget->SetID(res.info.ID);
+    st_CTS_Temp001 req{};
+    pTarget->SendPacket(req);
 	CAoiTestRecorder::Get().SetLocalPlayerID(res.info.ID);
 
 	CPacket render;
@@ -299,7 +301,36 @@ int CPacketProc::DO_GAME_AOI_IN_PLAYERS_MOVE(CClient* pTarget, CPacket& pReqPack
 	return 0;
 }
 
-int CPacketProc::DO_GAME_AUTHCODE(CClient* pTarget, CPacket& pReqPacket)
+int CPacketProc::DO_LOGIN_AUTHCODE(CClient* pTarget, CPacket& pReqPacket)
 {
 	return 0;
+}
+
+int CPacketProc::DO_LOGIN_TEMP_001(CClient* pTarget, CPacket&)
+{
+    st_CTS_Temp002 req{};
+    pTarget->SendPacket(req);
+    return 0;
+}
+
+int CPacketProc::DO_LOGIN_TEMP_002(CClient*, CPacket&)
+{
+    return 0;
+}
+
+int CPacketProc::DO_LOGIN_COMPLETE_LOGIN(CClient* pTarget, CPacket&)
+{
+    st_CTS_SpawnZone req{};
+    req.channel = 0;
+    req.zone = 1;
+    pTarget->SendPacket(req);
+    return 0;
+}
+
+int CPacketProc::DO_LOGIN_SPAWN_ZONE(CClient*, CPacket& packet)
+{
+	st_STC_SpawnZone res;
+	packet >> res;
+	printf("SpawnZone Complete\n");
+    return 0;
 }

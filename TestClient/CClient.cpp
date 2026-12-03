@@ -39,13 +39,61 @@ void CClient::ProcessPacket()
         switch (msg.sock)
         {
         case eKIND_SOCKET::Game:
-            Proc.DO_GAME_Proc(msg.job.type, this, msg.job.packet);
+            ProcessGameSocketPacket(msg.job.type, msg.job.packet);
             break;
         case eKIND_SOCKET::Chat:
             ChatProc.DO_CHAT_Proc(msg.job.type, this, msg.job.packet);
             break;
         }
 	}
+}
+
+void CClient::ProcessGameSocketPacket(int type, CPacket& packet)
+{
+    using namespace Rpc::GameClient;
+    if (m_loginPhase == LoginPhase::Failed)
+        return;
+    // The wire header has no packet group. Game notifications may precede the spawn reply.
+    if (m_loginPhase == LoginPhase::Accepted ||
+        (m_loginPhase == LoginPhase::Spawn &&
+         (type != LOGIN::SPAWN_ZONE || packet.GetDataSize() != sizeof(st_STC_SpawnZone))))
+    {
+        Proc.DO_GAME_Proc(type, this, packet);
+        return;
+    }
+
+    int expected;
+    LoginPhase next;
+    switch (m_loginPhase)
+    {
+    case LoginPhase::Auth:        expected = LOGIN::AUTHCODE;       next = LoginPhase::ConnectInfo; break;
+    case LoginPhase::ConnectInfo: expected = LOGIN::CONNECTINFO;    next = LoginPhase::Temp001; break;
+    case LoginPhase::Temp001:     expected = LOGIN::TEMP_001;       next = LoginPhase::Temp002; break;
+    case LoginPhase::Temp002:     expected = LOGIN::TEMP_002;       next = LoginPhase::Complete; break;
+    case LoginPhase::Complete:    expected = LOGIN::COMPLETE_LOGIN; next = LoginPhase::Spawn; break;
+    case LoginPhase::Spawn:       expected = LOGIN::SPAWN_ZONE;     next = LoginPhase::Accepted; break;
+    default: return;
+    }
+    // Each login reply contains one 32-bit value (player ID or result).
+    if (type != expected || packet.GetDataSize() != sizeof(__int32))
+    {
+        printf("Unexpected login reply: expected=%d type=%d size=%d\n", expected, type, packet.GetDataSize());
+        m_loginPhase = LoginPhase::Failed;
+        return;
+    }
+    if (type != LOGIN::CONNECTINFO)
+    {
+        __int32 result;
+        memcpy(&result, packet.GetReadBuffPtr(), sizeof(result));
+        if (result != 0)
+        {
+            printf("Login failed: type=%d result=%d\n", type, result);
+            m_loginPhase = LoginPhase::Failed;
+            return;
+        }
+    }
+    m_loginPhase = next;
+    Proc.DO_LOGIN_Proc(type, this, packet);
 }
 
 void CClient::ProcessLogicPacket()
@@ -227,7 +275,7 @@ void CClient::EnableAutoAoiTest(int clientIndex, double startDelaySeconds)
     m_autoStartDelaySeconds = startDelaySeconds;
     m_autoTestBeginTime = CUtil::GetQPCNowTime();
     m_autoStateBeginTime = m_autoTestBeginTime;
-    m_autoState = EAutoAoiState::WaitConnect;
+    m_autoState = EAutoAoiState::WaitZone;
     LockKey();
 }
 
@@ -309,19 +357,8 @@ void CClient::UpdateAutoAoiTest()
 
     switch (m_autoState)
     {
-    case EAutoAoiState::WaitConnect:
-        if (m_iID >= 0)
-        {
-            st_CTS_ChangeZone req;
-            req.channel = 0;
-            req.zone = 1;
-            SendPacket(req);
-            SetAutoState(EAutoAoiState::WaitZone, now);
-        }
-        break;
-
     case EAutoAoiState::WaitZone:
-        if (m_autoZoneEntered)
+        if (m_autoZoneEntered && m_loginPhase == LoginPhase::Accepted)
         {
             st_CTS_Teleport req;
             req.pos = st_Vector3F(500.0f + static_cast<float>(m_autoClientIndex * 2), 0.0f, 250.0f);
@@ -400,6 +437,7 @@ void CClient::UpdateAutoAoiTest()
 // 키입력을 받으면 해당 동작을 Logic Thread로 전달한다
 void CClient::KeyProcess()
 {
+    if (m_loginPhase != LoginPhase::Accepted) return;
     constexpr int speed = 5;
 
 	st_Vector3F newDir{ 0, 0, 0 };
@@ -441,16 +479,8 @@ void CClient::KeyProcess()
 
 bool CClient::Login(const std::string _Id, const std::string _Password)
 {
-#ifdef __DEBUG__
-#if __CONNECT_LOGIN_DOCKER__
-    CHttpClient httpClient("https://127.0.0.1:15080");
-#else
-    CHttpClient httpClient("http://127.0.0.1:5080");
-#endif
-#else
-	// 로그인 서버에 HTTP 요청을 보내서 토큰을 받아온다
-    CHttpClient httpClient("https://127.0.0.1:15080");
-#endif // __DEBUG__
+#ifdef __LOGIN_SERVER__
+    CHttpClient httpClient("https://localhost:5080");
 
     httpClient.Init();
 
@@ -459,10 +489,14 @@ bool CClient::Login(const std::string _Id, const std::string _Password)
     {
         return false;
     }
-	m_accountId = _Id;
-	m_accountPassword = _Password;
+    m_accountId = _Id;
+    m_accountPassword = _Password;
     m_UniqueID = loginResult.tokenValue;
-    
+#else
+    m_accountId = _Id;
+    m_accountPassword = _Password;
+    m_UniqueID = 1;
+#endif // __LOGIN_SERVER__
     return true;
 }
 

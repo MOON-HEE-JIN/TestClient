@@ -19,7 +19,6 @@ private:
     enum class EAutoAoiState
     {
         Disabled,
-        WaitConnect,
         WaitZone,
         WaitTeleport,
         Warmup,
@@ -34,7 +33,11 @@ private:
 
 	std::string m_accountId;
 	std::string m_accountPassword;
-	int m_UniqueID;
+	__int64 m_UniqueID;
+
+    enum class LoginPhase { Auth, ConnectInfo, Temp001, Temp002, Complete, Spawn, Accepted, Failed };
+    std::atomic<LoginPhase> m_loginPhase{LoginPhase::Auth};
+    void ProcessGameSocketPacket(int type, CPacket& packet);
 
     int m_iID;
     st_Vector3F m_pos;
