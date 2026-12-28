@@ -61,7 +61,7 @@ namespace
                 ID_INPUT_EDIT
             );
 
-            m_log.SetWindowText(_T("[INFO] Cheat log ready\r\n"));
+            m_log.SetWindowText(_T("[INFO] Type a message or /command.\r\n"));
 
             PostMessage(WM_APP + 1);
 
@@ -115,11 +115,7 @@ namespace
                 CString text;
                 text.Format(_T("[CHAT] %s\r\n"), (LPCWSTR)converted);
 
-                int length = m_log.GetWindowTextLength();
-
-                m_log.SetSel(length, length);
-                m_log.ReplaceSel(text);
-
+                AppendLog(text);
                 messages.pop();
             }
 
@@ -143,25 +139,25 @@ namespace
                 if (pMsg->message == WM_KEYDOWN &&
                     pMsg->wParam == VK_RETURN)
                 {
-                    CString cmd;
-                    m_input.GetWindowText(cmd);
-                    cmd.Trim();
+                    CString input;
+                    m_input.GetWindowText(input);
+                    input.Trim();
 
-                    if (!cmd.IsEmpty())
+                    if (input.IsEmpty())
+                        return TRUE;
+
+                    if (input[0] == _T('/'))
                     {
-                        CString oldLog;
-                        m_log.GetWindowText(oldLog);
-
-                        oldLog += _T("[CHEAT] ");
-                        oldLog += cmd;
-                        oldLog += _T("\r\n");
-
-                        PostCheatCommand(cmd);
-
-                        m_log.SetWindowText(oldLog);
-                        m_input.SetWindowText(_T(""));
+                        AppendLog(_T("[CHEAT] ") + input + _T("\r\n"));
+                        PostCheatCommand(input.Mid(1));
+                    }
+                    else if (!PostChatCommand(input))
+                    {
+                        AppendLog(_T("[INFO] Chat message is too long.\r\n"));
+                        return TRUE;
                     }
 
+                    m_input.SetWindowText(_T(""));
                     return TRUE;
                 }
 
@@ -182,6 +178,13 @@ namespace
         DECLARE_MESSAGE_MAP()
 
     private:
+        void AppendLog(const CString& text)
+        {
+            const int length = m_log.GetWindowTextLength();
+            m_log.SetSel(length, length);
+            m_log.ReplaceSel(text);
+        }
+
         CEdit m_log;
         CEdit m_input;
     };
@@ -244,19 +247,15 @@ CWinThread* StartMFCThread()
 
 void PostCheatCommand(const CString& cmd)
 {
-    int offset = 0;
-
     std::vector<CString> tokens;
-    while (offset < cmd.GetLength())
+    int offset = 0;
+    while (offset >= 0)
     {
-        int spacePos = cmd.Find(_T(' '), offset);
-        if (spacePos == -1)
-            spacePos = cmd.GetLength();
-        CString token = cmd.Mid(offset, spacePos - offset);
-        tokens.push_back(token);
-		offset = spacePos + 1;
+        CString token = cmd.Tokenize(_T(" \t"), offset);
+        if (!token.IsEmpty())
+            tokens.push_back(token);
     }
-    
+
     if (tokens.empty())
 		return;
 
@@ -311,21 +310,27 @@ void PostCheatCommand(const CString& cmd)
         else
         {
             const std::wstring path = CAoiTestRecorder::Get().GetReportPath();
-            wprintf(L"[AOI TEST] Usage: aoitest save\n");
+            wprintf(L"[AOI TEST] Usage: /aoitest save\n");
             wprintf(L"[AOI TEST] Result file: %ls\n", path.c_str());
         }
     }
-    else if (command.CompareNoCase(_T("chat")) == 0)
-    {
-        CW2A converted(tokens[1].GetString(), CP_UTF8);
-        std::string utf8(converted);
+}
 
-        Rpc::ChatClient::st_CTS_NORMAL SendMsg;
-        SendMsg.msg.length = utf8.length();
-        SendMsg.msg.comment = utf8;
-        
-        g_SelectNet.GetMainSocket()->ChatSendPacket(SendMsg);
-    }
+bool PostChatCommand(const CString& message)
+{
+    CW2A utf8(message.GetString(), CP_UTF8);
+    Rpc::ChatClient::st_CTS_NORMAL request{};
+    request.msg.comment = utf8;
+
+    CPacket packet;
+    const size_t length = request.msg.comment.size();
+    if (sizeof(st_Header) + sizeof(request.msg.length) + length > packet.GetBufferSize())
+        return false;
+
+    request.msg.length = static_cast<__int16>(length);
+    packet << request;
+    g_SelectNet.GetMainSocket()->ChatSendPacket(&packet);
+    return true;
 }
 
 void PostChatMessage(const std::string& msg)

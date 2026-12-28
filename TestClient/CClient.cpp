@@ -55,8 +55,7 @@ void CClient::ProcessGameSocketPacket(int type, CPacket& packet)
         return;
     // The wire header has no packet group. Game notifications may precede the spawn reply.
     if (m_loginPhase == LoginPhase::Accepted ||
-        (m_loginPhase == LoginPhase::Spawn || 
-            m_loginPhase == LoginPhase::Wait &&
+        (m_loginPhase == LoginPhase::Wait &&
          (type != LOGIN::SPAWN_ZONE || packet.GetDataSize() != sizeof(st_STC_SpawnZone))))
     {
         Proc.DO_GAME_Proc(type, this, packet);
@@ -498,14 +497,14 @@ void CClient::KeyProcess()
     }
 }
 
-bool CClient::Login(const std::string _Id, const std::string _Password)
+bool CClient::Login(const std::string& _Id, const std::string& _Password, std::stop_token stop)
 {
 #ifdef __LOGIN_SERVER__
     CHttpClient httpClient("https://localhost:5080");
 
     httpClient.Init();
 
-    const auto loginResult = httpClient.Login(_Id, _Password);
+    const auto loginResult = httpClient.Login(_Id, _Password, stop);
     if (!loginResult.IsSuccess())
     {
         return false;

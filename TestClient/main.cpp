@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <string>
-#include "Http/CHttpClient.h"
+#include <cstdlib>
 
 #include "CWinAPIThread.h"
 #include "CMFCThread.h"
@@ -15,6 +15,7 @@
 #include "CUtill/CUtill.h"
 #include <timeapi.h>
 #pragma comment(lib, "winmm.lib")
+CWinApp theApp;
 HANDLE g_hStopEvent;
 #define FIXED_DELTA 0.01667f  
 #define MAX_FRAME_LOOP_COUNT 5
@@ -90,10 +91,26 @@ int wmain(int argc, wchar_t* argv[])
 
     CClient client;
 
-    if (!client.Login("test_account", "test_password"))
+    if (autoAoiTest)
     {
-        std::fprintf(stderr, "Failed to login to the login server.\n");
-        exit(1);
+        CString id, password;
+        if (!id.GetEnvironmentVariable(L"LOGIN_ACCOUNT") || id.IsEmpty() ||
+            !password.GetEnvironmentVariable(L"LOGIN_PASSWORD") || password.IsEmpty())
+        {
+            std::fprintf(stderr, "--aoi-auto requires LOGIN_ACCOUNT and LOGIN_PASSWORD.\n");
+            return 1;
+        }
+        if (!client.Login(std::string(CW2A(id, CP_UTF8)), std::string(CW2A(password, CP_UTF8))))
+        {
+            std::fprintf(stderr, "Failed to login to the login server.\n");
+            return 1;
+        }
+    }
+    else
+    {
+        const INT_PTR result = ShowLoginDialog(client);
+        if (result != IDOK)
+            return result == IDCANCEL ? 0 : 1;
     }
     std::fprintf(stderr, "LoginServer unique ID = %lld\n", client.GetUniqueID());
 

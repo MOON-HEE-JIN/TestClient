@@ -5,6 +5,7 @@
 #include "./CUtill/CLockFreeQueue_SPSC.h"
 #include "GameDefines.h"
 #include <map>
+#include <stop_token>
 
 class COtherClient;
 
@@ -78,7 +79,7 @@ public:
 	virtual void Update(float delta) override;
 	virtual void KeyProcess() override;
 
-	bool Login(const std::string _Id, const std::string _Password);
+	bool Login(const std::string& _Id, const std::string& _Password, std::stop_token stop = {});
 public:
     void PushLogicPacket(PROC_MSG&& msg)
     {
