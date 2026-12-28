@@ -35,8 +35,8 @@ private:
 	std::string m_accountPassword;
 	__int64 m_UniqueID;
 
-    enum class LoginPhase { Auth, ConnectInfo, Temp001, Temp002, Complete, Spawn, Accepted, Failed };
-    std::atomic<LoginPhase> m_loginPhase{LoginPhase::Auth};
+    enum class LoginPhase { Wait, Auth, ConnectInfo, Temp001, Temp002, Complete, Spawn, Accepted, Failed };
+    std::atomic<LoginPhase> m_loginPhase{LoginPhase::Wait };
     void ProcessGameSocketPacket(int type, CPacket& packet);
 
     int m_iID;
@@ -91,10 +91,12 @@ public:
     void SetID(int id) { m_iID = id; }
     int GetID() { return m_iID; }
     st_Vector3F GetPos() const { return m_pos; }    
+    bool GetFirstLoginZone();
 
     void EnableAutoAoiTest(int clientIndex, double startDelaySeconds);
     void NotifyZoneEntered(int channel, int zone, st_Vector3F pos);
     void NotifyTeleportCompleted();
+    void SetEnterLoginZone();
 };
 
 extern std::atomic<bool> g_isTextInputFocused;

@@ -8,6 +8,7 @@
 
 #include "./NetWork/CBaseSelectNet.h"
 #include "CClient.h"
+#include <queue>
 
 namespace
 {
@@ -16,6 +17,11 @@ namespace
 
     constexpr UINT ID_LOG_EDIT = 1001;
     constexpr UINT ID_INPUT_EDIT = 1002;
+    constexpr UINT WM_APP_CHAT = WM_APP + 2;
+
+    HWND g_hMFCWindow = nullptr;
+    std::mutex g_chatMutex;
+    std::queue<std::string> g_chatQueue;
 
     class CCheatWindow final : public CFrameWnd
     {
@@ -58,6 +64,9 @@ namespace
             m_log.SetWindowText(_T("[INFO] Cheat log ready\r\n"));
 
             PostMessage(WM_APP + 1);
+
+            std::lock_guard<std::mutex> lock(g_chatMutex);
+            g_hMFCWindow = GetSafeHwnd();
             return 0;
         }
 
@@ -84,6 +93,35 @@ namespace
         {
             if (::IsWindow(m_input.GetSafeHwnd()))
                 m_input.SetFocus();
+
+            return 0;
+        }
+
+        afx_msg LRESULT OnChatMessage(WPARAM, LPARAM)
+        {
+            std::queue<std::string> messages;
+
+            {
+                std::lock_guard<std::mutex> lock(g_chatMutex);
+                messages.swap(g_chatQueue);
+            }
+
+            while (!messages.empty())
+            {
+                const auto& msg = messages.front();
+
+                CA2W converted(msg.c_str(), CP_UTF8);
+
+                CString text;
+                text.Format(_T("[CHAT] %s\r\n"), (LPCWSTR)converted);
+
+                int length = m_log.GetWindowTextLength();
+
+                m_log.SetSel(length, length);
+                m_log.ReplaceSel(text);
+
+                messages.pop();
+            }
 
             return 0;
         }
@@ -153,7 +191,8 @@ namespace
         ON_WM_SIZE()
         ON_WM_DESTROY()
         ON_MESSAGE(WM_APP + 1, &CCheatWindow::OnSetInitialFocus)
-		ON_EN_SETFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnSetFocusCommand)
+        ON_MESSAGE(WM_APP_CHAT, &CCheatWindow::OnChatMessage)
+        ON_EN_SETFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnSetFocusCommand)
 		ON_EN_KILLFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnKillFocusCommand)
     END_MESSAGE_MAP()
 
@@ -287,4 +326,16 @@ void PostCheatCommand(const CString& cmd)
         
         g_SelectNet.GetMainSocket()->ChatSendPacket(SendMsg);
     }
+}
+
+void PostChatMessage(const std::string& msg)
+{
+    std::lock_guard<std::mutex> lock(g_chatMutex);
+
+    if (g_hMFCWindow == nullptr)
+        return;
+
+    g_chatQueue.push(msg);
+
+    ::PostMessage(g_hMFCWindow, WM_APP_CHAT, 0, 0);
 }

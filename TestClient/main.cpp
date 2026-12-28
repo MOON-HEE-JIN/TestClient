@@ -138,20 +138,11 @@ int wmain(int argc, wchar_t* argv[])
 		Sleep(777);
 
         //Auth
-        st_CTS_AuthCode req;
-        req.ID.comment = client.GetAccountId();
-        req.ID.length = req.ID.comment.length();
-        req.Password.comment = client.GetAccountPassword();
-        req.Password.length = req.Password.comment.length();
-        req.token = client.GetUniqueID();
-
-        client.SendPacket(req);
-
         st_CTS_ChatAuth creq;
         creq.ID.comment = client.GetAccountId();
-        creq.ID.length = req.ID.comment.length();
+        creq.ID.length = creq.ID.comment.length();
         creq.Password.comment = client.GetAccountPassword();
-        creq.Password.length = req.Password.comment.length();
+        creq.Password.length = creq.Password.comment.length();
         creq.token = client.GetUniqueID();
 
         client.ChatSendPacket(creq);

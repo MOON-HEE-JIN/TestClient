@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string>
 
+#define __LOGIN_SERVER__
+
 struct st_ClientLoginResult
 {
     bool transportSuccess = false;
