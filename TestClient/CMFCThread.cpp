@@ -8,6 +8,7 @@
 
 #include "./NetWork/CBaseSelectNet.h"
 #include "CClient.h"
+#include <queue>
 
 namespace
 {
@@ -16,6 +17,11 @@ namespace
 
     constexpr UINT ID_LOG_EDIT = 1001;
     constexpr UINT ID_INPUT_EDIT = 1002;
+    constexpr UINT WM_APP_CHAT = WM_APP + 2;
+
+    HWND g_hMFCWindow = nullptr;
+    std::mutex g_chatMutex;
+    std::queue<std::string> g_chatQueue;
 
     class CCheatWindow final : public CFrameWnd
     {
@@ -55,9 +61,12 @@ namespace
                 ID_INPUT_EDIT
             );
 
-            m_log.SetWindowText(_T("[INFO] Cheat log ready\r\n"));
+            m_log.SetWindowText(_T("[INFO] Type a message or /command.\r\n"));
 
             PostMessage(WM_APP + 1);
+
+            std::lock_guard<std::mutex> lock(g_chatMutex);
+            g_hMFCWindow = GetSafeHwnd();
             return 0;
         }
 
@@ -88,6 +97,31 @@ namespace
             return 0;
         }
 
+        afx_msg LRESULT OnChatMessage(WPARAM, LPARAM)
+        {
+            std::queue<std::string> messages;
+
+            {
+                std::lock_guard<std::mutex> lock(g_chatMutex);
+                messages.swap(g_chatQueue);
+            }
+
+            while (!messages.empty())
+            {
+                const auto& msg = messages.front();
+
+                CA2W converted(msg.c_str(), CP_UTF8);
+
+                CString text;
+                text.Format(_T("[CHAT] %s\r\n"), (LPCWSTR)converted);
+
+                AppendLog(text);
+                messages.pop();
+            }
+
+            return 0;
+        }
+
         void OnEnSetFocusCommand()
         {
             g_isTextInputFocused.exchange(true);
@@ -105,25 +139,25 @@ namespace
                 if (pMsg->message == WM_KEYDOWN &&
                     pMsg->wParam == VK_RETURN)
                 {
-                    CString cmd;
-                    m_input.GetWindowText(cmd);
-                    cmd.Trim();
+                    CString input;
+                    m_input.GetWindowText(input);
+                    input.Trim();
 
-                    if (!cmd.IsEmpty())
+                    if (input.IsEmpty())
+                        return TRUE;
+
+                    if (input[0] == _T('/'))
                     {
-                        CString oldLog;
-                        m_log.GetWindowText(oldLog);
-
-                        oldLog += _T("[CHEAT] ");
-                        oldLog += cmd;
-                        oldLog += _T("\r\n");
-
-                        PostCheatCommand(cmd);
-
-                        m_log.SetWindowText(oldLog);
-                        m_input.SetWindowText(_T(""));
+                        AppendLog(_T("[CHEAT] ") + input + _T("\r\n"));
+                        PostCheatCommand(input.Mid(1));
+                    }
+                    else if (!PostChatCommand(input))
+                    {
+                        AppendLog(_T("[INFO] Chat message is too long.\r\n"));
+                        return TRUE;
                     }
 
+                    m_input.SetWindowText(_T(""));
                     return TRUE;
                 }
 
@@ -144,6 +178,13 @@ namespace
         DECLARE_MESSAGE_MAP()
 
     private:
+        void AppendLog(const CString& text)
+        {
+            const int length = m_log.GetWindowTextLength();
+            m_log.SetSel(length, length);
+            m_log.ReplaceSel(text);
+        }
+
         CEdit m_log;
         CEdit m_input;
     };
@@ -153,7 +194,8 @@ namespace
         ON_WM_SIZE()
         ON_WM_DESTROY()
         ON_MESSAGE(WM_APP + 1, &CCheatWindow::OnSetInitialFocus)
-		ON_EN_SETFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnSetFocusCommand)
+        ON_MESSAGE(WM_APP_CHAT, &CCheatWindow::OnChatMessage)
+        ON_EN_SETFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnSetFocusCommand)
 		ON_EN_KILLFOCUS(ID_INPUT_EDIT, &CCheatWindow::OnEnKillFocusCommand)
     END_MESSAGE_MAP()
 
@@ -205,19 +247,15 @@ CWinThread* StartMFCThread()
 
 void PostCheatCommand(const CString& cmd)
 {
-    int offset = 0;
-
     std::vector<CString> tokens;
-    while (offset < cmd.GetLength())
+    int offset = 0;
+    while (offset >= 0)
     {
-        int spacePos = cmd.Find(_T(' '), offset);
-        if (spacePos == -1)
-            spacePos = cmd.GetLength();
-        CString token = cmd.Mid(offset, spacePos - offset);
-        tokens.push_back(token);
-		offset = spacePos + 1;
+        CString token = cmd.Tokenize(_T(" \t"), offset);
+        if (!token.IsEmpty())
+            tokens.push_back(token);
     }
-    
+
     if (tokens.empty())
 		return;
 
@@ -272,19 +310,37 @@ void PostCheatCommand(const CString& cmd)
         else
         {
             const std::wstring path = CAoiTestRecorder::Get().GetReportPath();
-            wprintf(L"[AOI TEST] Usage: aoitest save\n");
+            wprintf(L"[AOI TEST] Usage: /aoitest save\n");
             wprintf(L"[AOI TEST] Result file: %ls\n", path.c_str());
         }
     }
-    else if (command.CompareNoCase(_T("chat")) == 0)
-    {
-        CW2A converted(tokens[1].GetString(), CP_UTF8);
-        std::string utf8(converted);
+}
 
-        Rpc::ChatClient::st_CTS_NORMAL SendMsg;
-        SendMsg.msg.length = utf8.length();
-        SendMsg.msg.comment = utf8;
-        
-        g_SelectNet.GetMainSocket()->ChatSendPacket(SendMsg);
-    }
+bool PostChatCommand(const CString& message)
+{
+    CW2A utf8(message.GetString(), CP_UTF8);
+    Rpc::ChatClient::st_CTS_NORMAL request{};
+    request.msg.comment = utf8;
+
+    CPacket packet;
+    const size_t length = request.msg.comment.size();
+    if (sizeof(st_Header) + sizeof(request.msg.length) + length > packet.GetBufferSize())
+        return false;
+
+    request.msg.length = static_cast<__int16>(length);
+    packet << request;
+    g_SelectNet.GetMainSocket()->ChatSendPacket(&packet);
+    return true;
+}
+
+void PostChatMessage(const std::string& msg)
+{
+    std::lock_guard<std::mutex> lock(g_chatMutex);
+
+    if (g_hMFCWindow == nullptr)
+        return;
+
+    g_chatQueue.push(msg);
+
+    ::PostMessage(g_hMFCWindow, WM_APP_CHAT, 0, 0);
 }

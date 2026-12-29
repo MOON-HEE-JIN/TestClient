@@ -1,8 +1,11 @@
 ﻿#pragma once
 
 #include <cstddef>
+#include <stop_token>
 #include <cstdint>
 #include <string>
+
+#define __LOGIN_SERVER__
 
 struct st_ClientLoginResult
 {
@@ -28,7 +31,7 @@ public:
     explicit CHttpClient(const std::string& baseUrl);
     bool Init();
     st_ClientLoginResult Login(
-        const std::string& id, const std::string& password) const;
+        const std::string& id, const std::string& password, std::stop_token stop = {}) const;
 
 private:
     std::string baseUrl_;

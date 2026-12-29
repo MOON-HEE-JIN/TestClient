@@ -4,6 +4,7 @@
 #include "CUtill//CPacket.h"
 
 #include "Stub/ChatClient.StructDef.g.h"
+#include "CMFCThread.h"
 
 template<typename T>
 void DeserializeChatPayload(T& value, CPacket& packet)
@@ -21,8 +22,8 @@ int CPacketChatProc::DO_CHAT_NORMAL(CClient* pTarget, CPacket& pReqPacket)
     st_STC_NORMAL res;
     DeserializeChatPayload(res, pReqPacket);
 
-    printf("loop back %s\n", res.msg.comment.c_str());
-
+    PostChatMessage(res.msg.comment);
+    
     return 0;
 }
 

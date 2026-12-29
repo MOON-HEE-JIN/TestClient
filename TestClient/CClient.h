@@ -5,6 +5,7 @@
 #include "./CUtill/CLockFreeQueue_SPSC.h"
 #include "GameDefines.h"
 #include <map>
+#include <stop_token>
 
 class COtherClient;
 
@@ -35,8 +36,8 @@ private:
 	std::string m_accountPassword;
 	__int64 m_UniqueID;
 
-    enum class LoginPhase { Auth, ConnectInfo, Temp001, Temp002, Complete, Spawn, Accepted, Failed };
-    std::atomic<LoginPhase> m_loginPhase{LoginPhase::Auth};
+    enum class LoginPhase { Wait, Auth, ConnectInfo, Temp001, Temp002, Complete, Spawn, Accepted, Failed };
+    std::atomic<LoginPhase> m_loginPhase{LoginPhase::Wait };
     void ProcessGameSocketPacket(int type, CPacket& packet);
 
     int m_iID;
@@ -78,7 +79,7 @@ public:
 	virtual void Update(float delta) override;
 	virtual void KeyProcess() override;
 
-	bool Login(const std::string _Id, const std::string _Password);
+	bool Login(const std::string& _Id, const std::string& _Password, std::stop_token stop = {});
 public:
     void PushLogicPacket(PROC_MSG&& msg)
     {
@@ -91,10 +92,12 @@ public:
     void SetID(int id) { m_iID = id; }
     int GetID() { return m_iID; }
     st_Vector3F GetPos() const { return m_pos; }    
+    bool GetFirstLoginZone();
 
     void EnableAutoAoiTest(int clientIndex, double startDelaySeconds);
     void NotifyZoneEntered(int channel, int zone, st_Vector3F pos);
     void NotifyTeleportCompleted();
+    void SetEnterLoginZone();
 };
 
 extern std::atomic<bool> g_isTextInputFocused;

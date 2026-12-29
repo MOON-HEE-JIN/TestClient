@@ -199,6 +199,11 @@
     <ClCompile Include="Stub\GameClient.GameServerToClientStub.g.cpp" />
     <ClCompile Include="Stub\GameClient.Serialization.g.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="LoginDialog.cpp" />
+    <ClInclude Include="LoginResource.h" />
+    <ResourceCompile Include="Login.rc" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

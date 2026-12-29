@@ -183,4 +183,9 @@
       <Filter>소스 파일\Stub\Chat</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="LoginDialog.cpp" />
+    <ClInclude Include="LoginResource.h" />
+    <ResourceCompile Include="Login.rc" />
+  </ItemGroup>
 </Project>

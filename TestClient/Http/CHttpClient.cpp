@@ -33,7 +33,7 @@ bool CHttpClient::Init()
 
 
 st_ClientLoginResult CHttpClient::Login(
-    const std::string& id, const std::string& password) const
+    const std::string& id, const std::string& password, std::stop_token stop) const
 {
     st_ClientLoginResult result;
     if (!initialized_)
@@ -58,13 +58,23 @@ st_ClientLoginResult CHttpClient::Login(
         return result;
     }
 
-    const std::string url = baseUrl_ + "/api/clientconnection/login";
+    //const std::string url = baseUrl_ + "/api/clientconnection/login";
+    const std::string url = baseUrl_ + "/api/clientconnection/dummylogin";
     const std::string jsonString = nlohmann::json{
         {"id", id}, {"password", password}
     }.dump();
     std::string responseBody;
 
     curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    if (stop.stop_possible())
+    {
+        curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, &stop);
+        curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION,
+            +[](void* data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
+                return static_cast<std::stop_token*>(data)->stop_requested() ? 1 : 0;
+            });
+    }
 
     curl_easy_setopt(curl.get(), CURLOPT_CAINFO, R"(F:\certs\loginserver-new.crt)");
 

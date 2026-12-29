@@ -38,12 +38,14 @@ int CPacketProc::DO_GAME_CHANGEZONE(CClient* pTarget, CPacket& pReqPacket)
 	{
 		if (res.channel == 0 && res.zone == 0)
 		{
-			printf("로비로 이동\n");
+			printf("Connect LoginZone\n");
+			if (pTarget->GetFirstLoginZone())
+				pTarget->SetEnterLoginZone();
 		}
 		else
 		{
-			printf("채널 : %d, 존 : %d\n", res.channel, res.zone);
-			printf("게임존으로 이동\n");
+			printf("Channel : %d, Zone : %d\n", res.channel, res.zone);
+			printf("Move Game Zone\n");
 		}
 		pTarget->NotifyZoneEntered(res.channel, res.zone, res.spawn);
 		
@@ -129,7 +131,7 @@ int CPacketProc::DO_GAME_CHANGEINGZONE(CClient* pTarget, CPacket& pReqPacket)
 
 	int ret = res.ret;
 	int type = res.type;
-
+	
 	printf("ret : %d, type : %d\n", ret, type);
 	return 0;
 }
